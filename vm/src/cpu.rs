@@ -117,11 +117,11 @@ impl CPU {
         self.data[offset]
     }
     // Fetch data as integer:
-    fn fetch_datai(self, offset : usize) -> i32 {
+    fn fetch_datai(&self, offset : usize) -> i32 {
         unsafe {self.fetch_data(offset).i}
     }
     // fetch data as float.
-    fn fetch_dataf(self, offset : usize) -> f32 {
+    fn fetch_dataf(&self, offset : usize) -> f32 {
         unsafe {self.fetch_data(offset).f}
     }
     /// Store a datum in the data memory:
@@ -269,6 +269,136 @@ mod cpu_tests {
         cpu.fetch_instruction();
         
     }
+    // Data fetches.
+
+    #[test]
+    fn fetch_1() {
+        // Fetch ok for ints.:
+        let mut cpu = set_up();
+        for i in 0..10 {
+            cpu.data[i] = Value  {i:i as i32};    // Store counting pattern.
+        }
+        for i in 0..10 {
+            assert_eq!(i as i32, unsafe {cpu.fetch_data(i).i});
+        }
+    }
+    #[test]
+    fn fetch_2() {
+        // fetch ok for ints via datai:
+
+        let mut cpu = set_up();
+        for i in 0..10 {
+            cpu.data[i] = Value {i:i as i32}
+        }
+        for i in 0..10 {
+            assert_eq!(i as i32,  cpu.fetch_datai(i));
+        }
+    }
+    #[test]
+    #[should_panic]
+    fn fetch_3() {
+        // Fetch crashes.
+        let mut cpu = set_up();
+        let i = cpu.fetch_data(10);
+    }
+    #[test]
+    fn fetch_4() {
+        // fetch floats.
+
+        let mut cpu = set_up();
+        for i in 0..10 {
+            cpu.data[i] = Value {f: i as f32 * 0.5};   // Should be  ok...
+        }
+        for i in 0..10 {
+            assert_eq!(i as f32 * 0.5, cpu.fetch_dataf(i));
+        }
+    }
+
+    // data stores.
+
+    #[test]
+    fn store_1() {
+        // Stere integers no bounds overrun:
+
+        let mut cpu = set_up();
+        for i in 0..10 {
+            cpu.store_data(i, Value{ i: i as i32});
+        }
+        for i in 0..10 {
+            assert_eq!(i as i32, cpu.fetch_datai(i));
+        }
+
+    }
+    #[test]
+    fn store_2() {
+        // store floats, no bounds overrun:
+
+        let mut cpu = set_up();
+        for i in  0..10 { 
+            cpu.store_data(i, Value { f: i as f32 * 0.5});
+        }
+        for i in 0..10 {
+            assert_eq!(i as f32 * 0.5 , cpu.fetch_dataf(i));
+        }
+    }
+
+    #[test]
+    #[should_panic]
+    fn store_3() {
+        // out of bounds:
+        let cpu = set_up();
+        cpu.fetch_data(10);
+    }
+
+    // fetches relative to AP
+
+    #[test]
+    fn argfetch_1() {
+        // Fetch ints no overflow:
+        let mut cpu = set_up();
+        cpu.push(Value{i: 0});  
+        cpu.set_ap();                        // 1
+        assert_eq!(1, cpu.ap);               // Makesure set_ap works.
+
+        for i in 1..10 {
+            cpu.push(Value{i : i as i32});
+        }
+        for i in 0..9 {
+            assert_eq!(i+1 as i32, unsafe {cpu.arg_fetch(i as usize).i} );
+        }
+    }
+    #[test]
+    fn argfetch_2() {
+        // as above but for floats:
+
+        let mut cpu = set_up();
+        cpu.push(Value{i : 0});
+        cpu.set_ap();                  // Already tested.
+        for i in 1..10 {
+            cpu.push(Value{f : i as f32 *0.5});
+        }
+        for i in 0..9 {
+            assert_eq!((i + 1) as f32 * 0.5, unsafe {cpu.arg_fetch( i as usize).f });
+        }
+    }
+    #[test]
+    #[should_panic]
+    fn argfetch_3() {
+        // overflow stack fetch:
+
+        let mut cpu = set_up();
+        cpu.push(Value {i : 0});
+        cpu.arg_fetch(9);                       // Panics.
+
+    }
+
+    // fetches/stores relative to fp
+
+
+
+    // program load
+
+    // data memory load
 
 
 
