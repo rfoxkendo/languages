@@ -76,10 +76,17 @@ impl CPU {
     /// counter.. note this means relative branches must allow for that.
     /// falling off the end is a panic!
     /// @return Instruction
-    pub fn fetch(&mut self) -> Instruction {
+    pub fn fetch_instruction(&mut self) -> Instruction {
         let result = self.program[self.pc];
         self.pc     += 1;
         result
+    }
+    /// fetch data from somwhere:
+    /// @param offset - offset to fetch.
+    /// @return Value - the value at that offset.
+    /// @note panics if off the end of memroy.
+    fn fetch_data(self, offset : usize) -> Value { 
+        self.data[offset]
     }
     ///
     ///  Get an argument from the argument pointer.
