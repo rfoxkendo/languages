@@ -12,12 +12,23 @@
 //! Note that data in the program memory are instructions
 //! 
 use crate::instructions::Instruction;
+use std::fmt::Display;
+use std::fmt;
 
 /// Values in memory are either u32 or f32 in this VM.
 #[derive(Clone, Copy)]
 union Value  {
-    i : u32, 
+    i : i32, 
     f : f32
+}
+
+impl Display for Value {
+    fn fmt(&self, fmt: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let i = unsafe {self.i};
+        let f = unsafe {self.f};
+        write!(fmt, "i : {} f: {}", i,f)
+        
+    }
 }
 /// The CPU memory and registers.
 
@@ -25,8 +36,9 @@ pub struct CPU {
     data   : Vec<Value>,         // data memory
     program: Vec<Instruction>,   // program memory
     stack  : Vec<Value>,         // stack memory.
-    pc     : usize,                // program counter.
-    ap     : usize,                // argument pointer to stack memory.
+    pc     : usize,              // program counter.
+    ap     : usize,              // argument pointer to stack memory.
+    fp     : usize,              // automatic variable frame pointer.
 }
 
 impl CPU {
@@ -45,11 +57,12 @@ impl CPU {
             program: vec![Instruction::halt ; program_size],
             stack: Vec::new(),
             pc : 0,
-            ap : 0
+            ap : 0,
+            fp : 0
         }
 
     }
-    // minimal microcode:
+    // minimal micro-ops:
 
     ///
     /// Load the argument pointer from 
@@ -59,6 +72,11 @@ impl CPU {
     ///  
     pub fn set_ap(&mut self) {
         self.ap = self.stack.len();
+    }
+    /// Load the frame pointer fromt the implied stack pointer.
+    /// 
+    pub fn set_fp(&mut self) {
+        self.fp = self.stack.len();
     }
     /// Push data on the stack:
     /// @param item : Value  - value to push.
@@ -71,6 +89,16 @@ impl CPU {
     pub fn pop(&mut self) -> Value { 
         self.stack.pop().expect(" **EXECUTION BUG** Stack underflow!")
         
+    }
+    /// pop as integer.
+    pub fn popi(&mut self) -> i32 {
+        let value = self.pop();
+        unsafe { value.i }
+    }
+    /// pop as float.
+    pub fn popf(&mut self) -> f32 {
+        let value = self.pop();
+        unsafe { value.f }
     }
     /// Fetch the instruction and increment the program
     /// counter.. note this means relative branches must allow for that.
@@ -85,17 +113,45 @@ impl CPU {
     /// @param offset - offset to fetch.
     /// @return Value - the value at that offset.
     /// @note panics if off the end of memroy.
-    fn fetch_data(self, offset : usize) -> Value { 
+    fn fetch_data(&self, offset : usize) -> Value { 
         self.data[offset]
+    }
+    // Fetch data as integer:
+    fn fetch_datai(self, offset : usize) -> i32 {
+        unsafe {self.fetch_data(offset).i}
+    }
+    // fetch data as float.
+    fn fetch_dataf(self, offset : usize) -> f32 {
+        unsafe {self.fetch_data(offset).f}
+    }
+    /// Store a datum in the data memory:
+    /// @param offset - the offset at which to store it.
+    /// @param value  - The value to store.
+    fn store_data(&mut self, offset : usize, value : Value) {
+        self.data[offset]  = value;
     }
     ///
     ///  Get an argument from the argument pointer.
     /// 
     /// @param num - parameter number (offset to the arg pointer.)
+    /// @retur Value
     /// Panics if this overflows the stack.
     /// 
-    fn arg_fetch(&mut self, num : usize) -> Value {
+    fn arg_fetch(&self, num : usize) -> Value {
         self.stack[self.ap+num]
+    }
+    ///  Fetch relative to frame pointer.
+    /// @param offset - offset from frame pointer
+    /// @return Value
+    fn var_fetch(&self, offset : usize) -> Value {
+        self.stack[self.fp + offset]
+    }
+    /// Store relative to frame pointer
+    /// @param offset - Offset to frame pointer.
+    /// @param data   - Value to store.
+    ///
+    fn var_store(&mut self, offset : usize, data : Value) {
+        self.stack[self.fp + offset] = data
     }
     /// Load the program memory:
     /// @param base - the base address at which to start the load.
@@ -125,3 +181,95 @@ impl CPU {
 }
 
 // tests.
+#[cfg(test)]
+mod cpu_tests {
+    use super::*;
+    use std::assert_matches;
+    fn set_up() -> CPU {
+        // Make a minimal CPU:
+
+        CPU::new(10, 10)
+    }
+    #[test]
+    fn new() {
+        let cpu = set_up();
+        assert_eq!(10, cpu.data.len());
+        assert_eq!(10, cpu.program.len());
+        assert_eq!(0, cpu.stack.len());
+        assert_eq!(0, cpu.pc);
+        assert_eq!(0, cpu.ap);
+        assert_eq!(0, cpu.fp);
+    }
+
+    // Push
+    #[test]
+    fn push_1() {
+        let mut cpu = set_up();
+        cpu.push(Value {i : 1234})
+        ;
+        assert_eq!(1, cpu.stack.len());
+        assert_eq!(1234, unsafe {cpu.stack[0].i});
+    }
+    #[test]
+    fn push_2() {
+        let mut cpu = set_up();
+        cpu.push(Value{f : 3.1416});
+        assert_eq!(1, cpu.stack.len());
+        assert_eq!(3.1416, unsafe {cpu.stack[0].f});
+    }
+
+    #[test]
+    #[should_panic]
+    fn pop_1() {
+        let mut cpu = set_up();
+        cpu.push(Value {i: 1234});
+        assert_eq!(1234, unsafe{cpu.pop().i});
+
+        // Another pop panics:
+
+        cpu.pop();
+
+    }
+    #[test]
+    fn pop_2() {
+        let mut cpu = set_up();
+        cpu.push(Value{f : 3.1416});
+        assert_eq!(3.1416, unsafe {cpu.pop().f});
+    }
+
+    // convenience typed pops:
+    
+    #[test]
+    fn pop_3() {
+        let mut cpu = set_up();
+        cpu.push(Value {i : 1234});
+        assert_eq!(1234, cpu.popi());
+
+        cpu.push(Value {f:3.1416});
+        assert_eq!(3.1416, cpu.popf());
+    }
+    // Instruction fetches:  Everything is pre-loaded with halt.
+    // we can fetch 10 of them:
+
+    #[test]
+    fn fetchi_1() {
+        let mut cpu = set_up();
+        for _  in 1..11 {
+            assert_matches!(cpu.fetch_instruction(), Instruction::halt);
+        }
+    }
+    #[test]
+    #[should_panic]
+    fn fetchi_2() {
+        // fetch off the end:
+        let mut cpu = set_up();
+        for _ in 1..11 {
+            cpu.fetch_instruction();
+        }
+        cpu.fetch_instruction();
+        
+    }
+
+
+
+}
