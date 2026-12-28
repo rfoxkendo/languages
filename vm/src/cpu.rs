@@ -153,6 +153,43 @@ impl CPU {
     fn var_store(&mut self, offset : usize, data : Value) {
         self.stack[self.fp + offset] = data
     }
+    /// Push the arg pointer.
+    /// 
+    fn push_ap(&mut self) {
+        let ap = Value {i : (self.ap as i32)};
+        self.push(ap);
+    }
+    ///
+    /// Pop the argumetn pointer.
+    ///
+    fn pop_ap(&mut self) {
+        self.ap = self.popi() as usize;
+    }
+    ///  Push the frame  pointer.
+    ///
+    fn push_fp(&mut self) {
+        let fp = Value {i : (self.fp as i32)};
+        self.push(fp);
+
+    }
+    /// Pop the frame pointer
+    ///
+    fn pop_fp(&mut self) {
+        self.fp = self.popi() as usize;
+    }
+
+    /// Push pc.
+
+    fn push_pc(&mut self) {
+        let pc =  Value {i : (self.pc as i32)};
+        self.push(pc);
+    }
+    /// pop the program counter.
+    /// 
+    fn pop_pc(&mut self) {
+        self.pc = self.popi() as usize;
+    }
+
     /// Load the program memory:
     /// @param base - the base address at which to start the load.
     /// @param program - the instructions to load starting at that address.
@@ -185,6 +222,8 @@ impl CPU {
 mod cpu_tests {
     use super::*;
     use std::assert_matches;
+    use crate::instructions::Instruction;
+
     fn set_up() -> CPU {
         // Make a minimal CPU:
 
@@ -394,11 +433,171 @@ mod cpu_tests {
 
     // fetches/stores relative to fp
 
+    #[test]
+    fn framefetch_1() {
+        // Integer variables. range ok.
 
+        let mut cpu = set_up();
+        cpu.push(Value {i: 0});
+        cpu.set_fp();                          // Begin variable frame.
+        for ii in 1..5 {
+            cpu.push(Value{i : ii as i32});
+        }
+        // THe frame as number 1..5:
+
+        for i in 1..5 {
+            let offset = i-1;
+            assert_eq!(i as i32, unsafe {cpu.var_fetch(offset).i});
+        }
+    }
+    #[test]
+    fn framefetch_2() {
+        // real variables.
+
+        let mut cpu = set_up();
+        cpu.push(Value { i : 0});
+        cpu.set_fp();
+        for i in 1..5 {
+            cpu.push(Value {f: i as f32 * 0.5});
+        }
+        for i in 1..5 {
+            let offset = i-1;
+            assert_eq!(i as f32 * 0.5, unsafe {cpu.var_fetch(offset).f});
+        }
+    }
+    #[test]
+    #[should_panic]
+    fn framefetch_4() {
+        // Should panic...
+        let mut cpu = set_up();
+
+        cpu.set_fp();
+        cpu.var_fetch(11);
+
+    }
+    // Register push/pops.
+
+    //Push/pop pc.
+
+    #[test]
+    fn pushpc() {
+        let mut cpu = set_up();
+        cpu.pc=5;
+        cpu.push_pc();
+        assert_eq!(5, cpu.popi());
+    }
+    #[test]
+    fn poppc() {
+        let mut cpu = set_up();
+        cpu.push(Value{i: 3});
+        cpu.pop_pc();
+        assert_eq!(3, cpu.pc);
+    }
+
+    // push/pop argument pointer.
+
+    #[test]
+    fn pushap() {
+        let mut cpu = set_up();
+        cpu.ap = 6;
+        cpu.push_ap();
+        assert_eq!(6, cpu.popi());
+    }
+    #[test]
+    fn popap() {
+        let mut cpu = set_up();
+        cpu.push(Value { i : 5});
+        cpu.pop_ap();
+        assert_eq!(5, cpu.ap);
+    }
+
+    // push/pop frame pointer.
+
+    #[test]
+    fn pushfp() {
+        let mut cpu = set_up();
+
+        cpu.fp = 1;
+        cpu.push_fp();
+        assert_eq!(1, cpu.popi());
+
+    }
+    #[test]
+    fn popfp() {
+        let mut cpu = set_up();
+        cpu.push(Value {i : 2});
+        cpu.pop_fp();
+        assert_eq!(2, cpu.fp);
+    }
 
     // program load
 
+    #[test]
+    fn pgmload_1() {
+        // Non overflowing load
+
+        let instr : [Instruction;2] = [Instruction::nop, Instruction::pushii(123)];
+        let mut cpu = set_up();
+        cpu.load_program(0, &instr);
+
+        // load it again at an offset:
+
+        cpu.load_program(5, &instr);
+
+        // Now see if it's been loaded:
+
+        assert_eq!(Instruction::nop, cpu.program[0]);
+        assert_eq!(Instruction::pushii(123), cpu.program[1]);
+
+        // Check that the offset program loaded too:
+
+        assert_eq!(Instruction::nop, cpu.program[5]);
+        assert_eq!(Instruction::pushii(123), cpu.program[6]);
+    }
+    #[test]
+    #[should_panic]
+    fn pgmload_2() {
+        // overflow:
+
+        let instr : [Instruction; 1] = [Instruction::nop];
+        let mut cpu = set_up();
+
+        cpu.load_program(10, &instr);
+    }
     // data memory load
+
+    #[test]
+    fn dataload_1() {
+        // Load some data successfully 
+
+        let data : [Value; 2] = [Value {i: 1234}, Value{f : 3.1416}];
+        let mut cpu = set_up();
+        // Load the data in two locations.
+        cpu.load_data(0, &data);
+        cpu.load_data(6, &data);
+
+        // the data is at offset 0:
+
+        assert_eq!(1234, cpu.fetch_datai(0));
+        assert_eq!(3.1416, cpu.fetch_dataf(1));
+
+        // and it's at offset 6 too:
+        //
+        
+        assert_eq!(1234, cpu.fetch_datai(6));
+        assert_eq!(3.1416, cpu.fetch_dataf(7));
+
+    }
+    #[test]
+    #[should_panic]
+    fn dataload_2() {
+        // Load off the end:
+
+        let data : [Value; 1] = [Value { i: 0}];
+        let mut cpu = set_up();
+
+        cpu.load_data(10, &data);
+    }
 
 
 

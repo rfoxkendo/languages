@@ -1,7 +1,7 @@
 //! Contains the instruction definitions and code to execute them.
 //! 
 //! 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Instruction {
     halt,           // Halt the machine.
     nop,            // Do nothing
