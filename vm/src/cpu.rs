@@ -190,6 +190,20 @@ impl CPU {
         self.pc = self.popi() as usize;
     }
 
+    // Stuff needed to branch
+
+
+    /// Set the program counter with an absolute value.
+    /// @param value - new value for the pc.
+    fn set_pc(&mut self, value : usize) {
+        self.pc = value;
+    }
+    /// Add a value tothe PC
+    /// @param offset - the value to add.
+    fn add_pc(&mut self, offset : i32) {
+        self.pc = self.pc.checked_add_signed(offset as isize).expect("Branch offset overflows");
+    }
+
     /// Load the program memory:
     /// @param base - the base address at which to start the load.
     /// @param program - the instructions to load starting at that address.
@@ -598,7 +612,48 @@ mod cpu_tests {
 
         cpu.load_data(10, &data);
     }
+    // Program couner operations:
 
+    #[test]
+    fn setpc_1() {
+        let mut cpu = set_up();
+        cpu.set_pc(5);
 
+        assert_eq!(5, cpu.pc)
+    }
+    #[test]
+    fn addpc_1() {
+        // positive offset:
+
+        let mut cpu = set_up();
+        cpu.add_pc(3);
+        assert_eq!(3, cpu.pc);
+    }
+    #[test]
+    fn addpc_2() {
+        // negative ofset.
+        let mut cpu = set_up();
+        cpu.set_pc(5);
+        cpu.add_pc(-2);
+        assert_eq!(3, cpu.pc);
+    }
+    #[test]
+    #[should_panic]
+    fn addpc_3() {
+        // PC underflow:
+
+        let mut cpu = set_up();
+        cpu.add_pc(-1);     // below 0.
+    }
+    #[test]
+    #[should_panic]
+    fn addpc_4() {
+        let mut cpu = set_up();
+
+        cpu.set_pc(usize::MAX);
+        
+        cpu.add_pc(1);
+        
+    }
 
 }
