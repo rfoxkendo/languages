@@ -53,14 +53,17 @@ pub enum Instruction {
     retfunc,            // return to caller but leave stack top at caller's stack top.
     swap,               // swap top two stack elements.
     dup,                // dup duplicate top element.
-    outch,              // output top char to stdout.
-    inch,               // input from stdin to top.
+    outchar,              // output top char to stdout.
+    inchar,               // input from stdin to top.
 }
 /// The implementation supports executing instrutions on a cpu.
 /// The method is execute which takes a mutable CPU and an instruction,
 /// executes it and retursn a bool indicating if the CPU is still running.
 /// Presumably there's an external thing that fetches and executes instructions
 /// until the CPU is halted.
+///
+/// @param cpu - the cpu to execute the instruction on.
+/// @return bool - true if that cpu is still running.
 ///
 impl Instruction {
     pub fn execute(self, cpu : &mut CPU) -> bool {
@@ -111,9 +114,67 @@ impl Instruction {
                 cpu.store_data(addr, data);
                 true
             }
-            _ => {
-                panic!("Unrecognized operation {:?}", self);
+            Instruction::addii(addend) => {
+                let top = cpu.popi();
+                cpu.push(Value{ i: top + addend});
+                true
             }
+            Instruction::addif(addend) => {
+                let top = cpu.popf();
+                cpu.push(Value{ f: top + addend});
+                true
+            }
+            Instruction::addi => {
+                let i1 = cpu.popi();
+                let i2 = cpu.popi();
+                cpu.push(Value {i : i1+i2});
+                true
+            }
+            Instruction::addf => {
+                let f1 = cpu.popf();
+                let f2 = cpu.popf();
+                cpu.push(Value { f: f1 + f2});
+                true
+            }
+            Instruction::float => {
+                let top = cpu.popi() as f32;
+                cpu.push(Value {f : top});
+                true
+            }
+            Instruction::trunc => {
+                let top = cpu.popf() as i32;   // truncates.
+                cpu.push(Value { i : top});
+                true
+            }
+            Instruction::round => {
+                let result = cpu.popf().round() as i32;
+                cpu.push(Value {i : result});
+                true
+            }
+            Instruction::muli => {
+                let m1 = cpu.popi();
+                let m2 = cpu.popi();
+                cpu.push(Value {i: m1*m2});
+                true
+            }
+            Instruction::mulii(multiplicand) => {
+                let m1 = cpu.popi();
+                cpu.push(Value {i  : m1 * multiplicand});
+                true
+            }
+            Instruction::mulf => {
+                let m1= cpu.popf();
+                let m2 = cpu.popf();
+                cpu.push(Value {f: m1*m2}); 
+                true
+                
+            }, 
+            Instruction::mulif(multiplicand) => {
+                let m1 = cpu.popf();
+                cpu.push(Value {f: m1*multiplicand});
+                true
+            }
+            _ => { panic!("Unimplemented operation {:?}", self); }
         }
         
     }
@@ -320,5 +381,232 @@ mod instruction_tests {
         Instruction::pushii(1234).execute(&mut cpu);    // data.
         Instruction::pushii(415).execute(&mut cpu);      // data addresss.
         Instruction::storeind.execute(&mut cpu);         // Store 1234 -> 15.
+    }
+
+    #[test]
+    fn addi_1() {
+        // Add immediate value to proper integer.
+        let mut cpu = set_up();
+        Instruction::pushii(1).execute(&mut cpu);
+        Instruction::addii(2).execute(&mut cpu);
+
+        assert_eq!(3, cpu.popi());
+    }
+    #[test]
+    #[should_panic]
+    fn addi_2() {
+        // addi on empty stack
+
+        let mut cpu = set_up();
+        Instruction::addii(2).execute(&mut cpu);
+    }
+    #[test]
+    fn addi_3() {
+        // add immediate float:
+
+        let mut cpu = set_up();
+        Instruction::pushif(1.5).execute(&mut cpu);
+        Instruction::addif(0.5).execute(&mut cpu);
+
+        assert_eq!(2.0, cpu.popf());
+    }
+    #[test]
+    #[should_panic]
+    fn addi_4() {
+        // add immed to empty stack panics.
+        // 
+        let mut cpu = set_up();
+        Instruction::addif(0.5).execute(&mut cpu);
+    }
+    #[test]
+    fn addint_1() {
+        // add 2 integers at top of stack.
+
+        let mut cpu = set_up();
+        Instruction::pushii(1).execute(&mut cpu);
+        Instruction::pushii(2).execute(&mut cpu);
+
+        Instruction::addi.execute(&mut cpu);
+        assert_eq!(3, cpu.popi());
+    }
+    #[test]
+    #[should_panic]
+    fn addint_2() {
+        // need 2 elements on the stack else panics.
+
+        let mut cpu = set_up();
+        Instruction::pushii(1).execute(&mut cpu);
+        Instruction::addi.execute(&mut cpu);   // panics.
+    }
+
+    #[test]
+    fn addf_1() {
+        // add top to elements on stack as floats.
+
+        let mut cpu = set_up();
+
+        Instruction::pushif(0.5).execute(&mut cpu);
+        Instruction::pushif(1.5).execute(&mut cpu);
+
+        Instruction::addf.execute(&mut cpu);
+
+        assert_eq!(2.0, cpu.popf());
+    }
+    #[test]
+    #[should_panic]
+    fn addf_2() {
+        // need 2 elements else panics.
+
+        let mut cpu = set_up();
+        Instruction::pushif(0.5).execute(&mut cpu);
+        Instruction::addf.execute(&mut cpu);        // panics.
+    }
+
+    #[test]
+    fn float_1() {
+        //  convert top to float:
+
+        let mut cpu = set_up();
+        Instruction::pushii(1234).execute(&mut cpu);
+        Instruction::float.execute(&mut cpu);
+
+        assert_eq!(1234.0, cpu.popf());
+    }
+    #[test]
+    #[should_panic]
+    fn float_2() {
+        // panics if stack empty.
+
+        let mut cpu = set_up();
+
+        Instruction::float.execute(&mut cpu);    // panics.
+    }
+
+    #[test]
+    fn trunc_1() {
+        // truncate float -> int at top.
+
+        let mut cpu = set_up();
+        Instruction::pushif(3.1416).execute(&mut cpu);
+        Instruction::trunc.execute(&mut cpu);
+
+        assert_eq!(3, cpu.popi());
+    }
+    #[test]
+    #[should_panic]
+    fn trunc_2() {
+        // trunc panics on empty stack.
+
+        let mut cpu = set_up();
+        Instruction::trunc.execute(&mut cpu);   // panics.
+    }
+
+    #[test]
+    fn round_1() {
+        // round the float -> int. round down case.
+
+        let mut cpu = set_up();
+        Instruction::pushif(3.14).execute(&mut cpu);
+        Instruction::round.execute(&mut cpu);
+
+        assert_eq!(3, cpu.popi());
+
+    }
+    #[test]
+    fn round_2() {
+        // float -> int rounds up.
+
+        let mut cpu = set_up();
+        Instruction::pushif(3.51).execute(&mut cpu);
+        Instruction::round.execute(&mut cpu);
+        assert_eq!(4, cpu.popi());
+    }
+
+    #[test]
+    #[should_panic]
+    fn round_3() {
+        // panic if empty stack.
+
+        let mut cpu = set_up();
+        Instruction::round.execute(&mut cpu);   // panics.
+    }
+
+    #[test]
+    fn muli_1() {
+        // integer multiply immediate.
+
+        let mut cpu = set_up();
+        Instruction::pushii(2).execute(&mut cpu);
+        Instruction::pushii(3).execute(&mut cpu);
+        Instruction::muli.execute(&mut cpu);
+
+        assert_eq!(6, cpu.popi());
+    }
+    #[test]
+    #[should_panic]
+    fn muli_2() {
+        // Integer multiply requires 2 stack elements.
+
+        let mut cpu = set_up();
+        Instruction::pushii(2).execute(&mut cpu);
+        Instruction::muli.execute(&mut cpu); // panics.
+    }
+
+    #[test]
+    fn muli_3() {
+        // Mul top by immediate value.
+
+        let mut cpu = set_up();
+        Instruction::pushii(2).execute(&mut cpu);
+        Instruction::mulii(3).execute(&mut cpu);
+        assert_eq!(6, cpu.popi());
+    }
+    #[test]
+    #[should_panic]
+    fn muli_4() {
+        // immediate multiply on empty stack panics.
+
+        let mut cpu = set_up();
+        Instruction::mulii(3).execute(&mut cpu); // panics.
+    }
+
+    #[test]
+    fn mulf_1() {
+        // multiply top two floats:
+
+        let mut cpu = set_up();
+        Instruction::pushif(0.5).execute(&mut cpu);
+        Instruction::pushif(0.5).execute(&mut cpu);
+
+        Instruction::mulf.execute(&mut cpu);
+        assert_eq!(0.25, cpu.popf());
+    }
+    #[test]
+    #[should_panic]
+    fn mulf_2() {
+        // Must be two floats on stack.
+
+        let mut cpu = set_up();
+        Instruction::pushif(0.5).execute(&mut cpu);
+
+        Instruction::mulf.execute(&mut cpu);   // panics.
+    }
+    #[test]
+    fn mulf_3() {
+        // Multiply stack top  with immediate value:
+
+        let mut cpu = set_up();
+        Instruction::pushif(0.5).execute(&mut cpu);
+        Instruction::mulif(0.5).execute(&mut cpu);
+
+        assert_eq!(0.25, cpu.popf());
+    }
+    #[test]
+    #[should_panic]
+    fn mulf_4() {
+        // multiply empty stack top panics.
+
+        let mut cpu = set_up();
+        Instruction::mulif(0.5).execute(&mut cpu);   // panics.
     }
 }
