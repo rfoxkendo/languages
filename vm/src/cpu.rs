@@ -17,9 +17,9 @@ use std::fmt;
 
 /// Values in memory are either u32 or f32 in this VM.
 #[derive(Clone, Copy)]
-union Value  {
-    i : i32, 
-    f : f32
+pub union Value  {
+    pub i : i32, 
+    pub f : f32,
 }
 
 impl Display for Value {
@@ -113,21 +113,21 @@ impl CPU {
     /// @param offset - offset to fetch.
     /// @return Value - the value at that offset.
     /// @note panics if off the end of memroy.
-    fn fetch_data(&self, offset : usize) -> Value { 
+    pub fn fetch_data(&self, offset : usize) -> Value { 
         self.data[offset]
     }
     // Fetch data as integer:
-    fn fetch_datai(&self, offset : usize) -> i32 {
+    pub fn fetch_datai(&self, offset : usize) -> i32 {
         unsafe {self.fetch_data(offset).i}
     }
     // fetch data as float.
-    fn fetch_dataf(&self, offset : usize) -> f32 {
+    pub fn fetch_dataf(&self, offset : usize) -> f32 {
         unsafe {self.fetch_data(offset).f}
     }
     /// Store a datum in the data memory:
     /// @param offset - the offset at which to store it.
     /// @param value  - The value to store.
-    fn store_data(&mut self, offset : usize, value : Value) {
+    pub fn store_data(&mut self, offset : usize, value : Value) {
         self.data[offset]  = value;
     }
     ///
@@ -137,56 +137,56 @@ impl CPU {
     /// @retur Value
     /// Panics if this overflows the stack.
     /// 
-    fn arg_fetch(&self, num : usize) -> Value {
+    pub fn arg_fetch(&self, num : usize) -> Value {
         self.stack[self.ap+num]
     }
     ///  Fetch relative to frame pointer.
     /// @param offset - offset from frame pointer
     /// @return Value
-    fn var_fetch(&self, offset : usize) -> Value {
+    pub fn var_fetch(&self, offset : usize) -> Value {
         self.stack[self.fp + offset]
     }
     /// Store relative to frame pointer
     /// @param offset - Offset to frame pointer.
     /// @param data   - Value to store.
     ///
-    fn var_store(&mut self, offset : usize, data : Value) {
+    pub fn var_store(&mut self, offset : usize, data : Value) {
         self.stack[self.fp + offset] = data
     }
     /// Push the arg pointer.
     /// 
-    fn push_ap(&mut self) {
+    pub fn push_ap(&mut self) {
         let ap = Value {i : (self.ap as i32)};
         self.push(ap);
     }
     ///
     /// Pop the argumetn pointer.
     ///
-    fn pop_ap(&mut self) {
+    pub fn pop_ap(&mut self) {
         self.ap = self.popi() as usize;
     }
     ///  Push the frame  pointer.
     ///
-    fn push_fp(&mut self) {
+    pub fn push_fp(&mut self) {
         let fp = Value {i : (self.fp as i32)};
         self.push(fp);
 
     }
     /// Pop the frame pointer
     ///
-    fn pop_fp(&mut self) {
+    pub fn pop_fp(&mut self) {
         self.fp = self.popi() as usize;
     }
 
     /// Push pc.
 
-    fn push_pc(&mut self) {
+    pub fn push_pc(&mut self) {
         let pc =  Value {i : (self.pc as i32)};
         self.push(pc);
     }
     /// pop the program counter.
     /// 
-    fn pop_pc(&mut self) {
+    pub fn pop_pc(&mut self) {
         self.pc = self.popi() as usize;
     }
 
@@ -195,12 +195,12 @@ impl CPU {
 
     /// Set the program counter with an absolute value.
     /// @param value - new value for the pc.
-    fn set_pc(&mut self, value : usize) {
+    pub fn set_pc(&mut self, value : usize) {
         self.pc = value;
     }
     /// Add a value tothe PC
     /// @param offset - the value to add.
-    fn add_pc(&mut self, offset : i32) {
+    pub fn add_pc(&mut self, offset : i32) {
         self.pc = self.pc.checked_add_signed(offset as isize).expect("Branch offset overflows");
     }
 
@@ -209,7 +209,7 @@ impl CPU {
     /// @param program - the instructions to load starting at that address.
     /// @note panics if we run off the end of the program memory.
     /// 
-    fn load_program(&mut self, base : usize, program : &[Instruction]) {
+    pub fn load_program(&mut self, base : usize, program : &[Instruction]) {
         let mut p = base;
         for inst in program {
             self.program[p] = *inst;
@@ -221,7 +221,7 @@ impl CPU {
     /// @param base - stating address of the data to load.
     /// @param data  - data to load there.
     /// @note panics if we run off the end of the data memory
-    fn load_data(&mut self, base : usize, data : &[Value]) {
+    pub fn load_data(&mut self, base : usize, data : &[Value]) {
         let mut p = base;
         for datum in data {
             self.data[p] = *datum;
@@ -351,7 +351,7 @@ mod cpu_tests {
     #[should_panic]
     fn fetch_3() {
         // Fetch crashes.
-        let mut cpu = set_up();
+        let cpu = set_up();
         let i = cpu.fetch_data(10);
     }
     #[test]
