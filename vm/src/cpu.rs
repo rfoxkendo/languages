@@ -197,6 +197,9 @@ impl CPU {
     /// @param value - new value for the pc.
     pub fn set_pc(&mut self, value : usize) {
         self.pc = value;
+        if self.pc >= self.program.len() {
+            panic!("Call to {} is off the end of program store ({})", self.pc, self.program.len());
+        }
     }
     /// Add a value tothe PC
     /// @param offset - the value to add.
