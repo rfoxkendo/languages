@@ -4,6 +4,7 @@
 use crate::cpu::{CPU, Value};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[allow(non_camel_case_types)]
 pub enum Instruction {
     halt,               // halt cpu.
     nop,                // NO-OP.
@@ -33,14 +34,20 @@ pub enum Instruction {
     remi(i32),          // same as divii but yields remainder.
     divf,               // divide top 2 floats.
     divif(f32),         // divide top float by immediate.
+    and,                // and top two ints
     andi(i32),          // and immediate (bitwise)
+    or,                 // or top 2 ints.
     ori(i32),           // or immediate  (bitwise)
-    andtop,             // and top two ints
-    ortop,              // or top 2 ints.
+    complement,         // bit wise complement.
+    shl,                //shift left. (<<).
+    shli(i32),          // shift left immediate count.
+    shr,                 // shift right >>
+    shri(i32),          // Shift right immediate count.
     landi(i32),         // logical and immediate
     land,               // logical and top two
     lori(i32),          // logical and immediate
     lor,                // logical or top two
+    lnot,               // logical not.
     jmp(i32),           // jump to absolute.
     br(i32),            // branch relative.
     beq(i32),           // branch if top is 0 
@@ -53,8 +60,8 @@ pub enum Instruction {
     retfunc,            // return to caller but leave stack top at caller's stack top.
     swap,               // swap top two stack elements.
     dup,                // dup duplicate top element.
-    outchar,              // output top char to stdout.
-    inchar,               // input from stdin to top.
+    outchar,            // output top char to stdout.
+    inchar,             // input from stdin to top.
 }
 /// The implementation supports executing instrutions on a cpu.
 /// The method is execute which takes a mutable CPU and an instruction,
@@ -62,10 +69,13 @@ pub enum Instruction {
 /// Presumably there's an external thing that fetches and executes instructions
 /// until the CPU is halted.
 ///
-/// @param cpu - the cpu to execute the instruction on.
-/// @return bool - true if that cpu is still running.
-///
+    
 impl Instruction {
+    /// Execute the instruction on a cpu.
+    ///
+    /// @param cpu - the cpu to execute the instruction on.
+    /// @return bool - true if that cpu is still running.
+    ///
     pub fn execute(self, cpu : &mut CPU) -> bool {
         
         match self {
@@ -173,7 +183,78 @@ impl Instruction {
                 let m1 = cpu.popf();
                 cpu.push(Value {f: m1*multiplicand});
                 true
-            }
+            },
+            Instruction::divi => {
+                let divisor = cpu.popi();
+                let dividend = cpu.popi();
+                cpu.push(Value { i: dividend/divisor});
+                true
+            },
+            Instruction::divii(divisor) => {
+                let dividend = cpu.popi();
+                cpu.push(Value {i : dividend/divisor});
+                true
+            },
+            Instruction::rem => {
+                let divisor = cpu.popi();
+                let dividend = cpu.popi();
+                cpu.push(Value { i: dividend % divisor});
+                true
+            },
+            Instruction::remi(divisor) => {
+                let dividend = cpu.popi();
+                cpu.push(Value { i: dividend % divisor });
+                true
+            },
+            Instruction::divf => {
+                let divisor = cpu.popf();
+                let dividend = cpu.popf();
+                cpu.push(Value { f: dividend/divisor});
+                true
+            },
+            Instruction::divif(divisor) => {
+                let dividend = cpu.popf();
+                cpu.push(Value{f : dividend/divisor});
+                true
+            },
+            Instruction::and => {
+                let a = cpu.popi();
+                let b = cpu.popi();
+                cpu.push(Value{i: a & b});
+                true
+            },
+            Instruction::andi(a) => {
+                let b = cpu.popi();
+                cpu.push(Value{i: a & b});
+                true
+            },
+            Instruction::or => {
+                let a = cpu.popi();
+                let b = cpu.popi();
+                cpu.push(Value{i: a | b}); 
+                true
+            },
+            Instruction::ori(a) => {
+                let b = cpu.popi();
+                cpu.push(Value{i: a | b});
+                true
+            },
+            Instruction::complement => {
+                let v = cpu.popi();
+                cpu.push(Value{i : !v});
+                true
+            },
+            Instruction::shl => {
+                let count = cpu.popi();
+                let value  = cpu.popi();
+                cpu.push(Value{i : value << count});
+                true
+            },
+            Instruction::shli(count) => {
+                let value = cpu.popi();
+                cpu.push(Value{i : value << count});
+                true
+            },
             _ => { panic!("Unimplemented operation {:?}", self); }
         }
         
@@ -608,5 +689,262 @@ mod instruction_tests {
 
         let mut cpu = set_up();
         Instruction::mulif(0.5).execute(&mut cpu);   // panics.
+    }
+
+    #[test]
+    fn divi_1() {
+        // Divide top two stack elements.  top+1/top:
+        // truncating division.
+
+        let mut cpu = set_up();
+        Instruction::pushii(10).execute(&mut cpu);
+        Instruction::pushii(2).execute(&mut cpu);
+
+        Instruction::divi.execute(&mut cpu); // -> 5
+
+        assert_eq!(5, cpu.popi());
+    }
+    #[test]
+    #[should_panic]
+    fn divi_2() {
+        // must have 2 elemnts on the stack to divi eles panic
+
+        let mut cpu = set_up();
+        Instruction::pushii(10).execute(&mut cpu);
+        Instruction::divi.execute(&mut cpu);     // panics.
+    }
+    #[test]
+    fn divi_3() {
+        // divide stack top by immediate value.
+        let mut cpu = set_up();
+        Instruction::pushii(10).execute(&mut cpu);
+        Instruction::divii(5).execute(&mut cpu);
+
+        assert_eq!(2, cpu.popi());
+    }
+    #[test]
+    #[should_panic]
+    fn divi_4() {
+        // divii requires something on the stack
+
+        let mut cpu = set_up();
+        Instruction::divii(5).execute(&mut cpu);   // panics.
+    }
+
+    #[test]
+    fn rem_1() {
+        // remainder from stack pair (top+1 % top)
+
+        let mut cpu = set_up();
+        Instruction::pushii(10).execute(&mut cpu);
+        Instruction::pushii(3).execute(&mut cpu);   
+        Instruction::rem.execute(&mut cpu);
+
+        assert_eq!(1, cpu.popi());
+
+    }
+    #[test]
+    #[should_panic]
+    fn rem_2() {
+        // need 2 stack elements:
+
+        let mut cpu = set_up();
+        Instruction::pushii(10).execute(&mut cpu);
+        Instruction::rem.execute(&mut cpu);   // panics.
+    }
+    #[test]
+    fn rem_3() {
+        // remainder immediate.
+        let mut cpu = set_up();
+        Instruction::pushii(10).execute(&mut cpu);
+        Instruction::remi(4).execute(&mut cpu);
+
+        assert_eq!(2, cpu.popi());
+    }
+    #[test]
+    #[should_panic]
+    fn rem_4() {
+        // remi needs a stack item.
+
+        let mut cpu = set_up();
+        Instruction::remi(4).execute(&mut cpu);    // panics.
+    }
+
+    #[test]
+    fn divf_1() {
+        // divide floating as for divi
+
+        let mut cpu = set_up();
+        Instruction::pushif(1.0).execute(&mut cpu);
+        Instruction::pushif(2.0).execute(&mut cpu);
+        Instruction::divf.execute(&mut cpu);     // 0.5
+
+        assert_eq!(0.5, cpu.popf());
+    }
+    #[test]
+    #[should_panic]
+    fn divf_2() {
+        // divf needs 2 stack elements.,
+
+        let mut cpu = set_up();
+        Instruction::pushif(2.0).execute(&mut cpu);
+        Instruction::divf.execute(&mut cpu);     // panics.
+    }
+    #[test]
+    fn divf_3() {
+        // divide stack top by immediate value.
+
+        let mut cpu = set_up();
+        Instruction::pushif(1.0).execute(&mut cpu);
+        Instruction::divif(2.0).execute(&mut cpu);
+
+        assert_eq!(0.5, cpu.popf());
+    }
+    #[test]
+    #[should_panic]
+    fn divf_4() {
+        // need a stack elemnt to divi:
+
+        let mut cpu = set_up();
+        Instruction::divif(2.0).execute(&mut cpu);  // panics.
+    }
+
+    #[test]
+    fn and_1() {
+        // ANd top to stack elements (bitwise).
+
+        let mut cpu = set_up();
+        Instruction::pushii(0x7fffffff).execute(&mut cpu);
+        Instruction::pushii(0xff).execute(&mut cpu);
+
+        Instruction::and.execute(&mut cpu);  // => 0xff
+        assert_eq!(0xff, cpu.popi());
+
+
+    }
+    #[test]
+    #[should_panic]
+    fn and_2() {
+        // must have at least 2 stack elements for and
+
+        let mut cpu = set_up();
+        Instruction::pushii(0).execute(&mut cpu);
+        Instruction::and.execute(&mut cpu);   //  panics.
+    }
+    #[test]
+    fn and_3() {
+        // and immediate
+        
+        let mut cpu = set_up();
+        Instruction::pushii(0x7fffffff).execute(&mut cpu);
+        Instruction::andi(0x7f000000).execute(&mut cpu);  // -> 0xfj000000
+
+        assert_eq!(0x7f000000, cpu.popi());
+    }
+    #[test]
+    #[should_panic]
+    fn and_4() {
+        // andi neds an element on the stack.
+
+        let mut cpu = set_up();
+        Instruction::andi(0x7fffffff).execute(&mut cpu);    //  panics.
+    }
+
+    #[test]
+    fn or_1() {
+        // bitwise or top 2 stack elements.
+
+        let mut cpu = set_up();
+        Instruction::pushii(0xff).execute(&mut cpu);
+        Instruction::pushii(0xff00).execute(&mut cpu);
+
+        Instruction::or.execute(&mut cpu);   // => 0xffff
+        assert_eq!(0xffff, cpu.popi());
+    }
+    #[test]
+    #[should_panic]
+    fn or_2() {
+        // Requires 2 stack elements:
+
+        let mut cpu = set_up();
+        Instruction::pushii(0xff).execute(&mut cpu);
+
+        Instruction::or.execute(&mut cpu);   // panics.
+
+    }
+    #[test]
+    fn or_3() {
+        // or immmediate:
+
+        let mut cpu = set_up();
+        Instruction::pushii(0xff).execute(&mut cpu);
+        Instruction::ori(0xff00).execute(&mut cpu); // -> 0xffff
+
+        assert_eq!(0xffff, cpu.popi());
+
+    }
+    #[test]
+    #[should_panic]
+    fn or_4() {
+        // ori needs something onthe stack.
+
+        let mut cpu = set_up();
+        Instruction::ori(0xff00).execute(&mut cpu); // panic.
+    }
+
+    #[test]
+    fn complement_1() {
+        // bitwise complement of stack top.
+
+        let mut cpu = set_up();
+        Instruction::pushii(0x55555555).execute(&mut cpu);
+        Instruction::complement.execute(&mut cpu);
+
+        assert_eq!(0xaaaaaaaa, cpu.popi() as u32);
+    }
+    #[test]
+    #[should_panic]
+    fn complement_2() {
+        //panics on empty stack.
+        let mut cpu = set_up();
+        Instruction::complement.execute(&mut cpu);  // panics.
+
+    }
+
+    #[test]
+    fn shl_1() {
+        // shift top + 1 by top
+
+        let mut cpu = set_up();
+        Instruction::pushii(1).execute(&mut cpu);
+        Instruction::pushii(4).execute(&mut cpu);
+        Instruction::shl.execute(&mut cpu);   // -> 0x10
+
+        assert_eq!(0x10, cpu.popi());
+    }
+    #[test]
+    #[should_panic]
+    fn shl_2() {
+        // Need 2 stack elements to shl
+        let mut cpu = set_up();
+        Instruction::pushii(1).execute(&mut cpu);
+        Instruction::shl.execute(&mut cpu);   // panics.
+    }
+    #[test]
+    fn shl_3() {
+        // shift with immediate count.
+
+        let mut cpu = set_up();
+        Instruction::pushii(1).execute(&mut cpu);
+        Instruction::shli(4).execute(&mut cpu);
+
+        assert_eq!(0x10, cpu.popi());
+    }
+    #[test]
+    #[should_panic]
+    fn shl_4() {
+        // shli empty stack panics.
+        let mut cpu = set_up();
+        Instruction::shli(4).execute(&mut cpu); // panic.
     }
 }

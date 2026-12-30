@@ -352,7 +352,7 @@ mod cpu_tests {
     fn fetch_3() {
         // Fetch crashes.
         let cpu = set_up();
-        let i = cpu.fetch_data(10);
+        let _i = cpu.fetch_data(10);
     }
     #[test]
     fn fetch_4() {
