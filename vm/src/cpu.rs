@@ -204,6 +204,7 @@ impl CPU {
         self.pc = self.pc.checked_add_signed(offset as isize).expect("Branch offset overflows");
     }
 
+
     /// Load the program memory:
     /// @param base - the base address at which to start the load.
     /// @param program - the instructions to load starting at that address.

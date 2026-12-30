@@ -255,6 +255,52 @@ impl Instruction {
                 cpu.push(Value{i : value << count});
                 true
             },
+            Instruction::shr => {
+                let count = cpu.popi();
+                let value = cpu.popi();
+                cpu.push(Value {i : value >> count});
+                true
+            },
+            Instruction::shri(count) => {
+                let value = cpu.popi();
+                cpu.push(Value {i : value >> count});
+                true
+            },
+            Instruction::landi(a) => {
+                let b = cpu.popi();
+                cpu.push(Value { i : if a != 0 &&  b != 0 {1} else {0}});
+                true
+            },
+            Instruction::land => {
+                let a = cpu.popi();
+                let b = cpu.popi();
+                cpu.push(Value { i : if a != 0 &&  b != 0 {1} else {0}});
+                true
+            },
+            Instruction::lori(a) => {
+                let b = cpu.popi();
+                cpu.push(Value {i: if a != 0 || b != 0 {1} else {0}});
+                true
+
+            },
+            Instruction::lor => {
+                let a = cpu.popi();
+                let b = cpu.popi();
+                cpu.push(Value {i: if a != 0 || b != 0 {1} else {0}});
+                true
+            },
+            Instruction::lnot => {
+                let a = cpu.popi();
+                cpu.push(Value { i : if a == 0 {1} else {0}});
+                true
+            },
+            Instruction::jmp(to) => {
+                cpu.set_pc(to as usize);
+                true
+            }, Instruction::br(relative) => {
+                cpu.add_pc(relative);
+                true
+            }
             _ => { panic!("Unimplemented operation {:?}", self); }
         }
         
@@ -946,5 +992,262 @@ mod instruction_tests {
         // shli empty stack panics.
         let mut cpu = set_up();
         Instruction::shli(4).execute(&mut cpu); // panic.
+    }
+
+    #[test]
+    fn shr_1() {
+        // shift right count, value on stack in that order.
+
+        let mut cpu = set_up();
+        Instruction::pushii(0x100).execute(&mut cpu);
+        Instruction::pushii(4).execute(&mut cpu);
+        Instruction::shr.execute(&mut cpu);   // -> 0x10.
+
+        assert_eq!(0x10, cpu.popi());
+    }
+    #[test]
+    #[should_panic]
+    fn shr_2() {
+        // shr needs two stack elements.
+
+        let mut cpu = set_up();
+        Instruction::pushii(0x100).execute(&mut cpu);
+        Instruction::shr.execute(&mut cpu);   // panics.
+
+    }
+
+    #[test]
+    fn shr_3() {
+        // shri
+
+        let mut cpu = set_up();
+        Instruction::pushii(0x100).execute(&mut cpu);
+        Instruction::shri(4).execute(&mut cpu);
+        assert_eq!(0x10, cpu.popi());
+    }
+    #[test]
+    #[should_panic]
+    fn shr_4() {
+        // shri with empty stack panics.
+
+        let mut cpu = set_up();
+        
+        Instruction::shri(4).execute(&mut cpu); // panics.
+    }
+    
+    // logical operations: 0 is false and non-zero truthy.
+    // leaving 0 or 1 on the stack.
+    #[test]
+    fn land_1() {
+        // landi => False part of truth table.
+
+        let mut cpu = set_up();
+        Instruction::pushii(0).execute(&mut cpu);   // not truthy.
+        Instruction::landi(1).execute(&mut cpu);    // -> False.
+        assert_eq!(0, cpu.popi());
+
+        Instruction::pushii(1).execute(&mut cpu);
+        Instruction::landi(0).execute(&mut cpu);   // -> False.
+        assert_eq!(0, cpu.popi());
+
+        Instruction::pushii(0).execute(&mut cpu);
+        Instruction::landi(0).execute(&mut cpu);   // -> false all three cases.
+
+        assert_eq!(0, cpu.popi());
+    }
+    #[test]
+    fn land_2() {
+        // the True part of the truth table:
+
+        let mut cpu = set_up();
+        Instruction::pushii(1).execute(&mut cpu);
+        Instruction::landi(1).execute(&mut cpu);   // -> true.
+
+        assert_eq!(1, cpu.popi());
+    }
+
+    #[test]
+    #[should_panic]
+    fn land_3() {
+        // landi needs somethig on the stack.
+
+        let mut cpu = set_up();
+        Instruction::landi(0).execute(&mut cpu);     // panics.
+    }
+    #[test]
+    fn land_4() {
+        // logical and top elements of stack with fals results.
+
+        let mut cpu = set_up();
+        Instruction::pushii(0).execute(&mut cpu);
+        Instruction::pushii(0).execute(&mut cpu);
+        Instruction::land.execute(&mut cpu);
+
+        assert_eq!(0, cpu.popi());
+
+        Instruction::pushii(1).execute(&mut cpu);
+        Instruction::pushii(0).execute(&mut cpu);
+        Instruction::land.execute(&mut cpu);
+
+        assert_eq!(0, cpu.popi());
+
+        Instruction::pushii(0).execute(&mut cpu);
+        Instruction::pushii(1).execute(&mut cpu);
+        Instruction::land.execute(&mut cpu);
+
+        assert_eq!(0, cpu.popi());
+    }
+    #[test]
+    fn land_5() {
+        // truthy land
+
+        let mut cpu = set_up();
+        Instruction::pushii(1).execute(&mut cpu);
+        Instruction::pushii(1).execute(&mut cpu);
+        Instruction::land.execute(&mut cpu);
+
+        assert_eq!(1, cpu.popi());
+    }
+    #[test]
+    #[should_panic]
+    fn land_6() {
+        // Need two stackelements for land:
+
+        let mut cpu = set_up();
+        Instruction::pushii(1).execute(&mut cpu);
+        Instruction::land.execute(&mut cpu);     //  panics.
+    }
+
+    #[test]
+    fn lor_1() {
+        // logical or top two stack elements.
+        // false part of truth table.
+        let mut cpu = set_up();
+        Instruction::pushii(0).execute(&mut cpu);
+        Instruction::lori(0).execute(&mut cpu);
+        
+        assert_eq!(0, cpu.popi());
+
+    }
+    #[test]
+    fn lor_2() {
+        // logcal or, truth parts of the table.
+
+        let mut cpu = set_up();
+        Instruction::pushii(1).execute(&mut cpu);
+        Instruction::lori(1).execute(&mut cpu);
+        
+        assert_eq!(1, cpu.popi());
+
+        Instruction::pushii(0).execute(&mut cpu);
+        Instruction::lori(1).execute(&mut cpu);
+        
+        assert_eq!(1, cpu.popi());
+
+        Instruction::pushii(1).execute(&mut cpu);
+        Instruction::lori(0).execute(&mut cpu);
+        
+        assert_eq!(1, cpu.popi());
+    }
+
+    #[test]
+    #[should_panic]
+    fn lor_3() {
+        // empty stack panics.
+
+        let mut cpu = set_up();
+
+        Instruction::lori(0).execute(&mut cpu);   // panics.
+    }
+
+    #[test]
+    fn lor_4() {
+        // logical or to 2 stack elements false.
+
+        let mut cpu = set_up();
+        Instruction::pushii(0).execute(&mut cpu);
+        Instruction::pushii(0).execute(&mut cpu);
+        Instruction::lor.execute(&mut cpu);
+        assert_eq!(0, cpu.popi());
+
+    }
+    #[test]
+    fn lor_5() {
+        // truethy
+
+        let mut cpu = set_up();
+
+        Instruction::pushii(1).execute(&mut cpu);
+        Instruction::pushii(1).execute(&mut cpu);
+        Instruction::lor.execute(&mut cpu);
+        assert_eq!(1, cpu.popi());
+
+        Instruction::pushii(1).execute(&mut cpu);
+        Instruction::pushii(0).execute(&mut cpu);
+        Instruction::lor.execute(&mut cpu);
+        assert_eq!(1, cpu.popi());
+
+        Instruction::pushii(0).execute(&mut cpu);
+        Instruction::pushii(1).execute(&mut cpu);
+        Instruction::lor.execute(&mut cpu);
+        assert_eq!(1, cpu.popi());
+    }
+    #[test]
+    #[should_panic]
+    fn lor_6() {
+        // need 2 stack elements.
+
+         let mut cpu = set_up();
+
+        Instruction::pushii(1).execute(&mut cpu);
+        Instruction::lor.execute(&mut cpu);    // panics.
+
+    }
+
+    #[test]
+    fn lnot_1() {
+        // logical not.
+
+        let mut cpu = set_up();
+        Instruction::pushii(0).execute(&mut cpu);
+        Instruction::lnot.execute(&mut cpu);
+
+        assert_eq!(1, cpu.popi());
+    }
+    #[test]
+    fn lnot_2() {
+        // logcal not -> false.
+
+        let mut cpu = set_up();
+        Instruction::pushii(1).execute(&mut cpu);
+        Instruction::lnot.execute(&mut cpu);
+        assert_eq!(0, cpu.popi());
+    }
+    
+    #[test]
+    fn jump_1() {
+        // set the programcounter to the specified value.
+
+        let mut cpu = set_up();
+        Instruction::jmp(100).execute(&mut cpu);
+
+        // putting tyhe CPU on the stack lets us inspect it:
+
+        cpu.push_pc();
+        assert_eq!(100, cpu.popi());
+    }
+    #[test]
+    fn br_1() {
+        // relative branch.
+
+        let mut cpu = set_up();
+        cpu.set_pc(100);      // start here.
+        Instruction::br(10).execute(&mut cpu);
+        cpu.push_pc();
+        assert_eq!(110, cpu.popi());
+
+        Instruction::br(-10).execute(&mut cpu);
+        cpu.push_pc();
+        assert_eq!(100, cpu.popi());
     }
 }
