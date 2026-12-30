@@ -2,6 +2,8 @@
 //! 
 //! 
 use crate::cpu::{CPU, Value};
+use std::io::{self, Write};
+use console::Term;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[allow(non_camel_case_types)]
@@ -395,7 +397,25 @@ impl Instruction {
                 cpu.push(v2);
                 true
             },
-            _ => { panic!("Unimplemented operation {:?}", self); }
+            Instruction::dup => {
+                let v = cpu.pop();
+                cpu.push(v);
+                cpu.push(v);
+                true
+            },
+            Instruction::outchar => {
+                let c = char::from_u32(cpu.popi() as u32).expect("Invalid char on stack top");
+                print!("{}", c);
+                io::stdout().flush().expect("Unable to write to stdout");
+                true
+            },
+            Instruction::inchar => {
+                let term = Term::stdout();
+                let ch = term.read_char().expect("Unable to read a character");
+                cpu.push(Value { i : ch as i32 });
+                true
+            },
+        
         }
         
     }
@@ -1735,6 +1755,49 @@ mod instruction_tests {
         Instruction::pushii(0x4321).execute(&mut cpu);
 
         Instruction::swap.execute(&mut cpu);                // panic.
+    }
+
+    #[test]
+    fn dup_1() {
+        // Dup top element.
+
+        let mut cpu = set_up();
+        Instruction::pushii(0x1234).execute(&mut cpu);
+        Instruction::dup.execute(&mut cpu);
+
+        assert_eq!(0x1234, cpu.popi());
+        assert_eq!(0x1234, cpu.popi());
+    }
+    #[test]
+    #[should_panic]
+    fn dup_2() {
+        // must be something to dup.
+
+        let mut cpu = set_up();
+        Instruction::dup.execute(&mut cpu);
+    }
+}
+#[cfg(test)]
+mod iotests
+{
+
+    use super::*;
+    use crate::cpu::CPU;
+
+    #[test]
+    #[ignore = "Interactive"]
+    fn outch() {
+        let mut cpu = CPU::new(100,100);
+        Instruction::pushii(65).execute(&mut cpu);    // 'A'.
+        Instruction::outchar.execute(&mut cpu);
+    }
+    #[test]
+    #[ignore = "Interactive"]
+    fn inch() {
+        let mut cpu = CPU::new(100,100);
+        Instruction::inchar.execute(&mut cpu);
+
+        println!("got {}", cpu.popi());
     }
 
 }
