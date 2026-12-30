@@ -188,6 +188,9 @@ impl CPU {
     /// 
     pub fn pop_pc(&mut self) {
         self.pc = self.popi() as usize;
+        if self.pc >= self.program.len() {
+            panic!("pop of pc to {} is off the end of program store ({})", self.pc, self.program.len());
+        }
     }
 
     // Stuff needed to branch
@@ -205,6 +208,9 @@ impl CPU {
     /// @param offset - the value to add.
     pub fn add_pc(&mut self, offset : i32) {
         self.pc = self.pc.checked_add_signed(offset as isize).expect("Branch offset overflows");
+        if self.pc >= self.program.len() {
+            panic!("add_pc resulted in {}  which is off the end of program store ({})", self.pc, self.program.len());
+        }
     }
 
 
