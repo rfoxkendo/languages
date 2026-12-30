@@ -372,6 +372,29 @@ impl Instruction {
                 cpu.set_pc(addr);
                 true
             },
+            Instruction::bsrind => {
+                let offset = cpu.popi();
+                Instruction::prepare_call(cpu);
+                cpu.add_pc(offset);
+                true
+            },
+            Instruction::ret => {
+                Instruction::prepare_return(cpu);
+                true
+            },
+            Instruction::retfunc => {
+                let v = cpu.pop();    // return value.
+                Instruction::prepare_return(cpu);
+                cpu.push(v);           // leave function value on top.
+                true
+            },
+            Instruction::swap => {
+                let v1 = cpu.pop();
+                let v2 = cpu.pop();
+                cpu.push(v1);
+                cpu.push(v2);
+                true
+            },
             _ => { panic!("Unimplemented operation {:?}", self); }
         }
         
@@ -1619,6 +1642,99 @@ mod instruction_tests {
         let mut cpu = set_up();
         Instruction::pushii(110).execute(&mut cpu);
         Instruction::callind.execute(&mut cpu);
+    }
+
+    #[test]
+    fn bsrind_1() {
+        let mut cpu = set_up();
+        Instruction::jmp(50).execute(&mut cpu);                 // pc = 50.
+        // arrrange for the fp and ap to have some stuff we know:
+
+        Instruction::pushii(100).execute(&mut cpu);
+        cpu.pop_ap();                                    // ap <- 100
+        Instruction::pushii(110).execute(&mut cpu);
+        cpu.pop_fp();                                    // fp <- 110.
+
+        // target address:
+
+        Instruction::pushii(10).execute(&mut cpu);
+        Instruction::bsrind.execute(&mut cpu);
+        assert_eq!(60, pc(&mut cpu));
+        assert_eq!(50, cpu.popi());                         // return address.
+        assert_eq!(100, cpu.popi());                        // ap.
+        assert_eq!(110, cpu.popi());                        // fp.
+
+    }
+    #[test]
+    #[should_panic]
+    fn bsrind_2() {
+        let mut cpu = set_up();
+        Instruction::jmp(50).execute(&mut cpu);                 // pc = 50.
+        Instruction::pushii(50).execute(&mut cpu);
+        Instruction::bsrind.execute(&mut cpu);                  // panic.
+    }
+
+    #[test]
+    fn ret_1() {
+        // return from a function.
+
+        let mut cpu = set_up();
+
+        Instruction::pushii(1).execute(&mut cpu);   // fp
+        Instruction::pushii(2).execute(&mut cpu);  // ap.
+        Instruction::pushii(30).execute(&mut cpu); // pc.
+
+        Instruction::ret.execute(&mut cpu);
+
+        assert_eq!(30, pc(&mut cpu));
+        cpu.push_ap();
+        assert_eq!(2, cpu.popi());
+        cpu.push_fp();
+        assert_eq!(1, cpu.popi());
+    }
+    #[test]
+    fn retfunc_1() {
+          let mut cpu = set_up();
+        Instruction::pushii(1).execute(&mut cpu);   // fp
+        Instruction::pushii(2).execute(&mut cpu);  // ap.
+        Instruction::pushii(30).execute(&mut cpu); // pc.
+        Instruction::pushii(1234).execute(&mut cpu);    // function value.
+
+        Instruction::retfunc.execute(&mut cpu);
+
+        assert_eq!(1234, cpu.popi());       // function value.
+        assert_eq!(30, pc(&mut cpu));
+        cpu.push_ap();
+        assert_eq!(2, cpu.popi());
+        cpu.push_fp();
+        assert_eq!(1, cpu.popi());
+
+
+    }
+
+    #[test]
+    fn swap_1() {
+        // stop top  two stack elements.
+
+        let mut cpu = set_up();
+        Instruction::pushii(0x1234).execute(&mut cpu);
+        Instruction::pushii(0x4321).execute(&mut cpu);
+
+        Instruction::swap.execute(&mut cpu);
+
+        assert_eq!(0x1234, cpu.popi());
+        assert_eq!(0x4321, cpu.popi());
+    }
+    #[test]
+    #[should_panic]
+    fn swap_2() {
+        // must be 2 stack items.
+
+        let mut cpu = set_up();
+
+        Instruction::pushii(0x4321).execute(&mut cpu);
+
+        Instruction::swap.execute(&mut cpu);                // panic.
     }
 
 }
