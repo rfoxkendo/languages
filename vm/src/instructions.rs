@@ -51,11 +51,15 @@ pub enum Instruction {
     jmp(i32),           // jump to absolute.
     br(i32),            // branch relative.
     beq(i32),           // branch if top is 0 
-    bne(i32),           // branch if top is not equal
+    bne(i32),           // branch if top is not 0
     bgt(i32),           // branch if top  is > 0
     blt(i32),           // branch if top is < 0
     call(i32),          // subroutine call (absolute)
     bsr(i32),           // relative subroutine call.
+    jmpind,             // Jump to top of stack.
+    brind,              // branch to top of stck.
+    callind,            // call to top of stck.
+    bsrind,             // call to offset at stck top.
     ret,                // Return to caller.
     retfunc,            // return to caller but leave stack top at caller's stack top.
     swap,               // swap top two stack elements.
@@ -71,6 +75,24 @@ pub enum Instruction {
 ///
     
 impl Instruction {
+    // Local function push the registers needed for a call, in order these are:
+    // fp, ap, pc:
+
+    fn prepare_call(cpu : &mut CPU) {
+        cpu.push_fp();
+        cpu.push_ap();
+        cpu.push_pc();
+
+    }
+    // pop stuff off the stack for a returnf
+
+    fn prepare_return(cpu : &mut CPU) {
+        cpu.pop_pc();
+        cpu.pop_ap();
+        cpu.pop_fp();
+
+    }
+
     /// Execute the instruction on a cpu.
     ///
     /// @param cpu - the cpu to execute the instruction on.
@@ -300,7 +322,56 @@ impl Instruction {
             }, Instruction::br(relative) => {
                 cpu.add_pc(relative);
                 true
-            }
+            },
+            Instruction::beq(to) => {
+                if cpu.popi() == 0 {
+                    cpu.add_pc(to);
+                }
+                true
+            },
+            Instruction::bne(to) => {
+                if cpu.popi() != 0 {
+                    cpu.add_pc(to);
+                }
+                true
+            },
+            Instruction::bgt(to) => {
+                if cpu.popi() > 0 {
+                    cpu.add_pc(to);
+                }
+                true
+            },
+            Instruction::blt(to) => {
+                if cpu.popi() < 0 {
+                    cpu.add_pc(to);
+                }
+                true
+            },
+            Instruction::call(to) => {
+                Instruction::prepare_call(cpu);                       // push stuff on stack.
+                cpu.set_pc(to as usize);
+                true
+            },
+            Instruction::bsr(to) => {
+                Instruction::prepare_call(cpu);
+                cpu.add_pc(to);
+                true
+            },
+            Instruction::jmpind => {
+                cpu.pop_pc();
+                true
+            },
+            Instruction::brind => {
+                let offset = cpu.popi();
+                cpu.add_pc(offset);
+                true
+            },
+            Instruction::callind => {
+                let addr = cpu.popi() as usize;
+                Instruction::prepare_call(cpu);
+                cpu.set_pc(addr);
+                true
+            },
             _ => { panic!("Unimplemented operation {:?}", self); }
         }
         
@@ -315,6 +386,10 @@ mod instruction_tests {
 
     fn set_up() -> CPU {
         CPU::new(100,100)
+    }
+    fn pc(cpu : &mut CPU)  -> i32 {
+        cpu.push_pc();
+        cpu.popi()
     }
 
     #[test]
@@ -1229,25 +1304,321 @@ mod instruction_tests {
         // set the programcounter to the specified value.
 
         let mut cpu = set_up();
-        Instruction::jmp(100).execute(&mut cpu);
+        Instruction::jmp(10).execute(&mut cpu);
 
         // putting tyhe CPU on the stack lets us inspect it:
 
-        cpu.push_pc();
-        assert_eq!(100, cpu.popi());
+ 
+        assert_eq!(10, pc(&mut cpu));
     }
     #[test]
     fn br_1() {
         // relative branch.
 
         let mut cpu = set_up();
-        cpu.set_pc(100);      // start here.
+        cpu.set_pc(10);      // start here.
         Instruction::br(10).execute(&mut cpu);
-        cpu.push_pc();
-        assert_eq!(110, cpu.popi());
+        assert_eq!(20, pc(&mut cpu));
 
         Instruction::br(-10).execute(&mut cpu);
-        cpu.push_pc();
-        assert_eq!(100, cpu.popi());
+        assert_eq!(10, pc(&mut cpu));
     }
+    #[test]
+    fn beq_1() {
+        // branch taken.
+
+        let mut cpu = set_up();
+        cpu.set_pc(50);
+        Instruction::pushii(0).execute(&mut cpu);
+        Instruction::beq(10).execute(&mut cpu);
+
+        assert_eq!(60, pc(&mut cpu));
+
+        Instruction::pushii(0).execute(&mut cpu);
+        Instruction::beq(-10).execute(&mut cpu);
+
+        assert_eq!(50, pc(&mut cpu));
+        
+    }
+    #[test]
+    fn beq_2() {
+        // branch not taken:
+
+        let mut cpu = set_up();
+        cpu.set_pc(50);
+
+
+        Instruction::pushii(1).execute(&mut cpu);
+        Instruction::beq(10).execute(&mut cpu);
+        
+        assert_eq!(50, pc(&mut cpu));
+        
+    }
+    #[test]
+    #[should_panic]
+    fn beq_3() {
+        // Requires a condition.
+        let mut cpu = set_up();
+        Instruction::beq(0).execute(&mut cpu);   // panics.
+    }
+
+    #[test]
+    fn bne_1() {
+        // branch if not 0 taken.
+
+        let mut cpu = set_up();
+        Instruction::jmp(10).execute(&mut cpu);
+        Instruction::pushii(1).execute(&mut cpu);
+        Instruction::bne(10).execute(&mut cpu);
+
+        assert_eq!(20, pc(&mut cpu));
+
+        Instruction::pushii(1).execute(&mut cpu);
+        Instruction::bne(-10).execute(&mut cpu);
+
+        assert_eq!(10, pc(&mut cpu));
+
+    }
+    #[test]
+    fn bne_2() {
+        // branch not taken.
+
+        let mut cpu = set_up();
+        Instruction::jmp(10).execute(&mut cpu);
+        Instruction::pushii(0).execute(&mut cpu);
+
+        Instruction::bne(100).execute(&mut cpu);
+
+        assert_eq!(10, pc(&mut cpu));
+
+    }
+    #[test]
+    #[should_panic]
+    fn bne_3() {
+        // panic with empty stack.
+
+        let mut cpu = set_up();
+        Instruction::jmp(100).execute(&mut cpu);
+
+        Instruction::bne(100).execute(&mut cpu);  // panics.
+    }
+
+    #[test]
+    fn bgt_1() {
+        // branch taken for stack > 0:
+
+        let mut cpu = set_up();
+        Instruction::jmp(50).execute(&mut cpu);
+        Instruction::pushii(1).execute(&mut cpu);
+        Instruction::bgt(10).execute(&mut cpu);
+    
+        assert_eq!(60, pc(&mut cpu));
+
+        Instruction::pushii(1).execute(&mut cpu);
+        Instruction::bgt(-10).execute(&mut cpu);
+        assert_eq!(50, pc(&mut cpu));
+    }
+    #[test]
+    fn bgt_2()  {
+        // branch not taken.
+
+        let mut cpu = set_up();
+        Instruction::jmp(10).execute(&mut cpu);
+        Instruction::pushii(0).execute(&mut cpu);
+        Instruction::bgt(10).execute(&mut cpu);
+    
+        assert_eq!(10, pc(&mut cpu));
+    }
+    #[test]
+    #[should_panic]
+    fn bgt_3() {
+        let mut cpu = set_up();
+        Instruction::bgt(100).execute(&mut cpu);  // panics.
+    }
+
+    #[test]
+    fn blt_1() {
+        // branch if top of stack < 0: - taken.
+
+        let mut cpu  = set_up();
+        Instruction::jmp(10).execute(&mut cpu);
+        Instruction::pushii(-1).execute(&mut cpu);
+        Instruction::blt(10).execute(&mut cpu);
+
+        assert_eq!(20, pc(&mut cpu));
+
+        Instruction::pushii(-1).execute(&mut cpu);
+        Instruction::blt(-10).execute(&mut cpu);
+
+        assert_eq!(10, pc(&mut cpu));
+    }
+    #[test]
+    fn blt_2() {
+        // branch not taken.
+
+        let mut cpu  = set_up();
+        Instruction::jmp(10).execute(&mut cpu);
+        Instruction::pushii(0).execute(&mut cpu);
+        Instruction::blt(100).execute(&mut cpu);
+
+        assert_eq!(10, pc(&mut cpu));
+    }
+    #[test]
+    #[should_panic]
+    fn blt_3() {
+        // blt panics if nothing on the stack.
+
+        let mut cpu  = set_up();
+        Instruction::jmp(100).execute(&mut cpu);
+        Instruction::blt(100).execute(&mut cpu);  // panics.
+    }
+
+    #[test]
+    fn call_1() {
+        // check that the appropriate stuff is pushed with a call absolute.
+
+        let mut cpu = set_up();
+        Instruction::jmp(50).execute(&mut cpu);                 // pc = 50.
+        // arrrange for the fp and ap to have some stuff we know:
+
+        Instruction::pushii(100).execute(&mut cpu);
+        cpu.pop_ap();                                    // ap <- 100
+        Instruction::pushii(110).execute(&mut cpu);
+        cpu.pop_fp();                                    // fp <- 110.
+
+        Instruction::call(80).execute(&mut cpu);
+
+        // the pc is 50, the right stuff is on the stack.
+
+        assert_eq!(80, pc(&mut cpu));
+        assert_eq!(50, cpu.popi());                         // return address.
+        assert_eq!(100, cpu.popi());                        // ap.
+        assert_eq!(110, cpu.popi());                        // fp.
+
+    }
+    #[test]
+    #[should_panic]
+    fn call_2() {
+
+        // Jump off end of program store:
+
+        let mut cpu = set_up();
+        Instruction::call(10000).execute(&mut cpu);  // panics....
+    }
+
+    #[test]
+    fn bsr_1() {
+        // relative subroutine call..
+
+        let mut cpu = set_up();
+        Instruction::jmp(50).execute(&mut cpu);                 // pc = 50.
+        // arrrange for the fp and ap to have some stuff we know:
+
+        Instruction::pushii(100).execute(&mut cpu);
+        cpu.pop_ap();                                    // ap <- 100
+        Instruction::pushii(110).execute(&mut cpu);
+        cpu.pop_fp();                                    // fp <- 110.
+
+        Instruction::bsr(10).execute(&mut cpu);
+
+        assert_eq!(60, pc(&mut cpu));
+        assert_eq!(50, cpu.popi());                         // return address.
+        assert_eq!(100, cpu.popi());                        // ap.
+        assert_eq!(110, cpu.popi());                        // fp.
+    }
+
+    #[test]
+    #[should_panic]
+    fn bsr_3() {
+        // branch off end off instruction store:
+
+        let mut cpu = set_up();
+        Instruction::bsr(10000).execute(&mut cpu);   // panics.
+    }
+    #[test]
+    #[should_panic]
+    fn bsr_4() {
+        // branch off end off instruction store:
+
+        let mut cpu = set_up();
+        Instruction::bsr(-10000).execute(&mut cpu);   // panics.
+    }
+
+    // Indirect control transfers.
+
+    #[test]
+    fn jmpind_1() {
+        let mut cpu = set_up();
+        Instruction::pushii(12).execute(&mut cpu);      // indirect jump there.
+        Instruction::jmpind.execute(&mut cpu);
+
+        assert_eq!(12, pc(&mut cpu));
+
+    }
+    #[test]
+    #[should_panic]
+    fn jmpind_2() {
+        // off end of program store.
+
+        let mut cpu = set_up();
+        Instruction::pushii(100).execute(&mut cpu);
+        Instruction::jmpind.execute(&mut cpu);     // should panic.
+    }
+
+    #[test]
+    fn brind_1() {
+        let mut cpu = set_up();
+        Instruction::pushii(10).execute(&mut cpu);    // relative to 10.
+        cpu.pop_pc();
+        Instruction::pushii(20).execute(&mut cpu);     // branch offset.
+        Instruction::brind.execute(&mut cpu);
+        assert_eq!(30, pc(&mut cpu));  
+
+    }
+    #[test]
+    #[should_panic]
+    fn brind_2() {
+        let mut cpu = set_up();
+    
+        Instruction::pushii(10).execute(&mut cpu);    // relative to 10.
+        cpu.pop_pc();
+        Instruction::pushii(200).execute(&mut cpu);     // branch offset.
+        Instruction::brind.execute(&mut cpu);
+    }
+
+    #[test]
+    fn callind_1() {
+        // indirect call subroutine.
+
+        let mut cpu = set_up();
+        Instruction::jmp(50).execute(&mut cpu);                 // pc = 50.
+        // arrrange for the fp and ap to have some stuff we know:
+
+        Instruction::pushii(100).execute(&mut cpu);
+        cpu.pop_ap();                                    // ap <- 100
+        Instruction::pushii(110).execute(&mut cpu);
+        cpu.pop_fp();                                    // fp <- 110.
+
+        // target address:
+
+        Instruction::pushii(10).execute(&mut cpu);
+        Instruction::callind.execute(&mut cpu);
+
+        
+        assert_eq!(10, pc(&mut cpu));
+        assert_eq!(50, cpu.popi());                         // return address.
+        assert_eq!(100, cpu.popi());                        // ap.
+        assert_eq!(110, cpu.popi());                        // fp.
+
+    }
+    #[test]
+    #[should_panic]
+    fn callind_2() {
+        // off end panics.
+
+        let mut cpu = set_up();
+        Instruction::pushii(110).execute(&mut cpu);
+        Instruction::callind.execute(&mut cpu);
+    }
+
 }
